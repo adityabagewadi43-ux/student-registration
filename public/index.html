@@ -1,0 +1,128 @@
+
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Student Registration</title>
+<style>
+:root{--bg:#f4f6fa;--card:#fff;--fg:#1f2937;--head:#1f3a6e;--mute:#64748b;--line:#d5dbe5;--btn:#2a4ccf}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:32px 16px}
+header{text-align:center}
+h1,h2{color:var(--head)}
+section{background:var(--card);border-radius:16px;padding:24px;margin:24px 0}
+label{display:block;margin:14px 0 6px}
+input{width:100%;padding:12px;font:inherit;border:1px solid var(--line);border-radius:8px}
+button{margin-top:20px;padding:12px 24px;background:var(--btn);color:white;border:0;border-radius:8px}
+button:disabled{opacity:.5}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:12px;border-bottom:1px solid var(--line);white-space:nowrap}
+#msg{min-height:24px}
+</style>
+<main>
+<header>
+<h1>Student Registration</h1>
+<p>Enter student details.</p>
+<span id="status">Connecting...</span>
+</header>
+<section>
+<h2>Register a Student</h2>
+<form id="form">
+<label>Student Name</label>
+<input id="name" maxlength="80" required>
+<label>USN</label>
+<input id="usn" maxlength="20" required>
+<label>Email</label>
+<input id="email" type="email" maxlength="120" required>
+<button id="submit" disabled>Submit Details</button>
+<p id="msg"></p>
+</form>
+</section>
+<section>
+<h2>Registered Students <span id="count"></span></h2>
+<input id="search" placeholder="Search students">
+<div class="scroll">
+<table>
+<thead><tr><th>Name</th><th>USN</th><th>Email</th></tr></thead>
+<tbody id="rows"><tr><td colspan="3">Loading...</td></tr></tbody>
+</table>
+</div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let students=[];
+
+function draw(){
+ const q=$("search").value.toLowerCase();
+ const list=students.filter(s=>
+ [s.name,s.usn,s.email].join(" ").toLowerCase().includes(q)
+ );
+ $("count").textContent="("+students.length+")";
+ $("rows").innerHTML="";
+ if(!list.length){
+  $("rows").innerHTML='<tr><td colspan="3">No students found.</td></tr>';
+  return;
+ }
+ list.forEach(s=>{
+  const tr=document.createElement("tr");
+  [s.name,s.usn,s.email].forEach(v=>{
+   const td=document.createElement("td");
+   td.textContent=v;
+   tr.appendChild(td);
+  });
+  $("rows").appendChild(tr);
+ });
+}
+
+async function load(){
+ try{
+  const r=await fetch("/api/students");
+  if(!r.ok)throw Error();
+  students=await r.json();
+  $("status").textContent="MongoDB Atlas Connected";
+  $("submit").disabled=false;
+  draw();
+ }catch{
+  $("status").textContent="Database not reachable";
+  $("submit").disabled=true;
+ }
+}
+
+$("search").oninput=draw;
+
+$("form").onsubmit=async e=>{
+ e.preventDefault();
+ const s={
+  name:$("name").value.trim(),
+  usn:$("usn").value.trim().toUpperCase(),
+  email:$("email").value.trim().toLowerCase()
+ };
+ if(!s.name||!s.usn||!s.email)return;
+ if(!/^[A-Z0-9]{3,20}$/.test(s.usn)){
+  $("msg").textContent="Invalid USN.";
+  return;
+ }
+ $("submit").disabled=true;
+ try{
+  const r=await fetch("/api/students",{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify(s)
+  });
+  if(r.status===409)throw Error("USN already registered.");
+  if(!r.ok)throw Error("Could not save student.");
+  $("form").reset();
+  $("msg").textContent="Student registered successfully.";
+  await load();
+ }catch(err){
+  $("msg").textContent=err.message;
+ }finally{
+  $("submit").disabled=false;
+ }
+};
+
+load();
+</script>
+</main>
